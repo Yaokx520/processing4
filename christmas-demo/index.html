@@ -179,6 +179,7 @@ document.getElementById('btnStart').onclick=()=>{
   document.getElementById('hud').style.display='block';
   document.getElementById('toolbar').style.display='flex';
   started=true;
+  playBGM();   // 用户点击后启动 BGM，之后一直循环
 };
 document.getElementById('btnRandom').onclick=()=>{
   document.getElementById('blessingInput').value=SAMPLE_BLESSINGS[Math.floor(Math.random()*SAMPLE_BLESSINGS.length)];
@@ -209,38 +210,49 @@ let sled=null;
 const imgMeme = new Image(); imgMeme.src = 'assets/santa-meme.png';
 const imgClay = new Image(); imgClay.src = 'assets/santa-clay.png';
 
-/* BGM：铃儿响叮当（Web Audio 合成） */
+/* BGM：铃儿响叮当（Marimba 音色，自动循环播放） */
 let audioCtx=null, bgmTimer=null;
 function playBGM(){
   if(bgmTimer) return;
   try{
     audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-    // Jingle Bells 简谱（C 大调）
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    // Jingle Bells 完整简谱（C 大调，两小段）
     const notes = [
+      // 第一段
       659,659,659, 659,659,659, 659,784,523,587,659,
-      698,698,698,698, 698,659,659,659, 659,587,587,659,587,784
+      698,698,698,698, 698,659,659,659, 659,587,587,659,587,784,
+      // 第二段
+      659,659,659, 659,659,659, 659,784,523,587,659,
+      698,698,698,698, 698,659,659,659, 784,784,698,523,587,659
     ];
-    const dur = 0.28;
+    const dur = 0.26;
     let i=0;
     bgmTimer = setInterval(()=>{
       if(!audioCtx) return;
       const f = notes[i % notes.length];
-      const o = audioCtx.createOscillator();
+      // Marimba 音色：基频 sine + 3 次谐波衰减
+      const o1 = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
       const g = audioCtx.createGain();
-      o.type='triangle';
-      o.frequency.value = f;
+      o1.type='sine'; o1.frequency.value=f;
+      o2.type='sine';  o2.frequency.value=f*3;
+      const g2 = audioCtx.createGain();
+      g2.gain.value=0.25;
+      o1.connect(g); o2.connect(g2).connect(g);
       g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime+0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+dur);
-      o.connect(g).connect(audioCtx.destination);
-      o.start();
-      o.stop(audioCtx.currentTime+dur);
+      g.gain.exponentialRampToValueAtTime(0.35, audioCtx.currentTime+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+dur*1.2);
+      g.connect(audioCtx.destination);
+      o1.start(); o2.start();
+      o1.stop(audioCtx.currentTime+dur*1.2);
+      o2.stop(audioCtx.currentTime+dur*1.2);
       i++;
     }, dur*1000);
   }catch(e){ /* 不支持音频则忽略 */ }
 }
 function stopBGM(){
-  if(bgmTimer){ clearInterval(bgmTimer); bgmTimer=null; }
+  // 不再 stop，保持循环
 }
 
 function summonSled(){
@@ -290,7 +302,7 @@ function updateSled(){
     });
     if(sled.alpha <= 0 || sled.t > 400){
       sled = null;
-      stopBGM();
+      // BGM 保持循环，不停止
     }
   }
 }
@@ -482,17 +494,98 @@ function drawSled(){
     ctx.fillStyle='#fff';
     ctx.beginPath(); ctx.ellipse(180, 58, 4, 3, 0, 0, Math.PI); ctx.fill();
   } else {
-    /* ---- 图2：黏土风老人驾雪橇（贴原图） ---- */
-    if(imgClay.complete && imgClay.naturalWidth>0){
-      const iw = imgClay.naturalWidth, ih = imgClay.naturalHeight;
-      const dw = 260, dh = dw * ih/iw;
-      // 圆形遮罩显得像飞远的小角色
-      ctx.beginPath();
-      ctx.ellipse(0, 0, dw/2, dh/2, 0, 0, Math.PI*2);
-      ctx.clip();
-      ctx.drawImage(imgClay, -dw/2, -dh/2, dw, dh);
-    }
+    /* ---- CLAY：黏土风简笔画圣诞老人驾雪橇（完整角色，非截图片） ---- */
+    drawClaySantaSled();
   }
+  ctx.restore();
+}
+
+/* 黏土风圣诞老人驾雪橇（圆润、阴影柔和） */
+function drawClaySantaSled(){
+  // 阴影底（柔和椭圆）
+  ctx.fillStyle='rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, 30, 60, 8, 0, 0, Math.PI*2); ctx.fill();
+
+  // 雪橇滑板（红金圆润）
+  ctx.strokeStyle='#c0392b'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-40, 22); ctx.quadraticCurveTo(0, 30, 40, 22); ctx.stroke();
+  ctx.strokeStyle='#d4af37'; ctx.lineWidth=2.5;
+  ctx.beginPath(); ctx.moveTo(-38, 26); ctx.quadraticCurveTo(0, 33, 38, 26); ctx.stroke();
+
+  // 车厢（红身，圆角）
+  ctx.fillStyle='#c0392b';
+  ctx.strokeStyle='#a02828'; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.roundRect(-35, 0, 50, 22, 6);
+  ctx.fill(); ctx.stroke();
+
+  // 礼物袋（棕，圆润）
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.ellipse(-38, -6, 14, 16, -0.2, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.arc(-42, -14, 5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#8e44ad'; ctx.beginPath(); ctx.arc(-34, -16, 4.5, 0, Math.PI*2); ctx.fill();
+
+  // 圣诞老人（黏土圆滚滚）
+  // 身体
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.ellipse(-8, 8, 12, 13, 0, 0, Math.PI*2); ctx.fill();
+  // 白边腰带
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-18, 14); ctx.lineTo(2, 14); ctx.stroke();
+  // 白胡子
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(-8, 0, 8, 6, 0, 0, Math.PI); ctx.fill();
+  // 脸
+  ctx.fillStyle='#ffd9b3';
+  ctx.beginPath(); ctx.arc(-8, -6, 7, 0, Math.PI*2); ctx.fill();
+  // 眼睛
+  ctx.fillStyle='#2b2b2b';
+  ctx.beginPath(); ctx.arc(-11, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-5, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  // 红帽
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.arc(-8, -12, 7, Math.PI, 0); ctx.fill();
+  // 帽檐白绒
+  ctx.strokeStyle='#fff'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-15, -12); ctx.lineTo(-1, -12); ctx.stroke();
+  // 白绒球
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.arc(-1, -14, 3, 0, Math.PI*2); ctx.fill();
+
+  // 驯鹿（圆滚滚黏土风）
+  drawClayReindeer(45, 10, 1.0);
+  drawClayReindeer(68, 0, 0.85);
+}
+
+function drawClayReindeer(x, y, s){
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  // 阴影
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  ctx.beginPath(); ctx.ellipse(0, 18, 16, 3, 0, 0, Math.PI*2); ctx.fill();
+  // 身体
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI*2); ctx.fill();
+  // 腿（短粗圆）
+  ctx.strokeStyle='#a0724a'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-10, 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(8, 16); ctx.stroke();
+  // 头
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.arc(16, -6, 7, 0, Math.PI*2); ctx.fill();
+  // 鼻
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.arc(22, -5, 2.5, 0, Math.PI*2); ctx.fill();
+  // 眼
+  ctx.fillStyle='#2b2b2b';
+  ctx.beginPath(); ctx.arc(17, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  // 鹿角（圆润分叉）
+  ctx.strokeStyle='#6b4423'; ctx.lineWidth=2.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(13, -12); ctx.lineTo(11, -20); ctx.lineTo(14, -18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(16, -12); ctx.lineTo(20, -19); ctx.lineTo(17, -16); ctx.stroke();
+  // 金铃铛
+  ctx.fillStyle='#d4af37';
+  ctx.beginPath(); ctx.arc(6, 4, 3, 0, Math.PI*2); ctx.fill();
   ctx.restore();
 }
 
