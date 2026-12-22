@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>星光圣诞树 · v4</title>
+<title>飞翔吧，圣诞树与圣诞老人</title>
 <style>
   :root{
     --ink:#e8e0c8; --gold:#d4af37; --red:#c0392b; --pine:#1a2e28;
@@ -35,8 +35,8 @@
 
 <div id="welcome">
   <div id="welcomeCard">
-    <h1>星光树 · 圣诞</h1>
-    <div class="sub">写下祝福，聚沙成一棵星光树</div>
+    <h1>飞翔吧，圣诞树与圣诞老人</h1>
+    <div class="sub">写下祝福，聚沙成树 · 靓仔驾到，驾橇飞天</div>
     <textarea id="blessingInput" placeholder="写下你想说的话……">Merry Christmas · 愿君岁岁常安</textarea>
     <div class="row">
       <label class="small">贺卡风格</label>
@@ -66,9 +66,36 @@
 </div>
 
 <div id="toolbar" style="display:none">
+  <button id="btnInfo">作品说明</button>
   <button id="btnSled">圣诞老人</button>
   <button id="btnShot">导出图片</button>
   <button id="btnRec">录像</button>
+</div>
+
+<!-- 作品说明浮层 -->
+<div id="infoPanel" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
+  <div style="width:min(620px,92vw);max-height:86vh;overflow-y:auto;background:#f5efe0;color:#2b2b2b;padding:28px 30px;line-height:1.9;font-size:14px;border-left:4px solid #c0392b">
+    <h2 style="font-size:20px;margin-bottom:10px;color:#2d5a3d">《飞翔吧，圣诞树与圣诞老人》</h2>
+    <p><b>作品简介：</b>深墨绿夜空下，900 粒金白星光粒子聚成圣诞树；树成之后，圣诞老人先以古装「靓仔」形象全屏送祝福，再变身黏土风驾驯鹿雪橇无限循环飞过。全程 Marimba 音色《铃儿响叮当》循环。</p>
+    <p style="margin-top:10px"><b>Processing 技术渊源：</b>本 demo 虽以 HTML5 Canvas 落地，但其核心范式源自 <b>Processing</b> 语言：</p>
+    <ul style="margin-left:20px;margin-top:6px">
+      <li><b>Particle System</b>——Processing 官方示例的 `ArrayList&lt;Particle&gt;` 粒子系统，本版移植为 JS 数组 + `PVector` 等价物（`vx/vy` 二维向量）</li>
+      <li><b>spring follow</b>——目标点吸附（`treeTarget()`）对应 Processing 的弹簧力模型</li>
+      <li><b>noise() 湍流</b>——用 `sin/cos` 伪 noise 替代 Processing 的 `noise()` 函数做飘散扰动</li>
+      <li><b>colorMode(HSB)</b>——金/红/绿三色粒子对应 Processing 的 HSB 配色</li>
+      <li><b>lighter 混合</b>——`globalCompositeOperation='lighter'` 等价于 Processing 的 `blendMode(ADD)`</li>
+      <li><b>Web Audio</b>——Marimba 合成对应 Processing 的 Minim/Sound 库实时音频</li>
+    </ul>
+    <p style="margin-top:10px"><b>圣诞老人搞怪图像说明：</b></p>
+    <ul style="margin-left:20px;margin-top:6px">
+      <li><b>第一阶段「靓仔」</b>：取自网络流行 meme——古装红衣白胡子老人，原图文字「Merry Christmas」被半透明黑块覆盖，改写为「靓仔，圣诞快乐啊」，全屏展示 2.5 秒</li>
+      <li><b>第二阶段「黏土风」</b>：圆滚滚简笔画圣诞老人 + 双驯鹿 + 礼物袋，参考黏土动画质感（圆润线条、柔和投影），从顶部飞过一次后转为从左往右无限循环</li>
+    </ul>
+    <p style="margin-top:10px"><b>提示：</b>点贺卡 / 空格键可召唤圣诞老人；短按屏幕任意处放烟花；导出按钮可保存当前画面 PNG 或 WebM 录像。</p>
+    <div style="margin-top:16px;text-align:right">
+      <button id="btnCloseInfo" style="background:#c0392b;color:#f5efe0;border-color:#c0392b">关 闭</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -703,6 +730,15 @@ document.getElementById('btnRec').onclick=(e)=>{
     a.href=URL.createObjectURL(blob); a.click();
   };
   mediaRec.start(); e.target.textContent='停止';
+};
+
+/* 作品说明浮层 */
+const infoPanel=document.getElementById('infoPanel');
+document.getElementById('btnInfo').onclick=()=>{
+  infoPanel.style.display='flex';
+};
+document.getElementById('btnCloseInfo').onclick=()=>{
+  infoPanel.style.display='none';
 };
 
 draw();
