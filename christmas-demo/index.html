@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>圣诞粒子 · 树与贺卡</title>
+<style>
+  :root{
+    --paper:#f5efe0;
+    --ink:#2b2b2b;
+    --red:#c0392b;
+    --gold:#d4af37;
+    --pine:#2d5a3d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--paper);font-family:"Kaiti SC","KaiTi","STKaiti",serif}
+  #stage{display:block;width:100vw;height:100vh;cursor:crosshair}
+  #hud{
+    position:fixed;left:24px;top:20px;z-index:10;
+    color:var(--ink);font-size:15px;line-height:1.9;
+    background:rgba(245,239,224,.75);padding:12px 18px;
+    border-left:3px solid var(--red);
+    backdrop-filter:blur(4px);
+  }
+  #hud b{color:var(--red)}
+  #seal{
+    position:fixed;right:32px;bottom:28px;z-index:10;
+    width:54px;height:54px;background:var(--red);color:var(--paper);
+    display:flex;align-items:center;justify-content:center;
+    font-size:22px;border-radius:4px;transform:rotate(-6deg);
+    box-shadow:0 2px 6px rgba(0,0,0,.2);
+    opacity:.9;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="hud">
+  <b>散</b>：移动鼠标 · 粒子随指飘散<br>
+  <b>聚</b>：按下鼠标 · 粒子聚成圣诞树<br>
+  <b>福</b>：树成之后再按 · 浮出贺卡祝语<br>
+  <b>散</b>：松开鼠标 · 回到云散
+</div>
+<div id="seal">禧</div>
+
+<script>
+/* =========================================================
+ * 圣诞粒子 demo（Processing 思路 → Canvas 移植）
+ * 方案A：粒子散/聚成树
+ * 方案B：树成之后，笔迹化并浮出一句祝语
+ * 数据驱动：祝语数组在此，不硬编码进渲染逻辑
+ * ========================================================= */
+const BLESSINGS = [
+  "圣诞喜乐，岁岁安禅",
+  "寒梅著花，岁暮归安",
+  "灯前一笑，便是团圆",
+  "雪落无声，福至有心"
+];
+
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+let W, H;
+function resize(){ W = cv.width = innerWidth; H = cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+/* ---------- 粒子 ---------- */
+const N = 320;
+const particles = [];
+
+// 树的目标点：圆锥螺旋（从底到顶）
+function treeTarget(i){
+  const t = i / N;                 // 0..1 从底到顶
+  const y = H*0.85 - t * H*0.65;   // 垂直位置
+  const maxR = H*0.28 * (1 - t*0.95); // 底部宽、顶部尖
+  const ang = i * 2.39996;         // 黄金角，均匀铺
+  return { x: W/2 + Math.cos(ang)*maxR, y };
+}
+
+function initParticles(){
+  for(let i=0;i<N;i++){
+    particles.push({
+      x: Math.random()*W,
+      y: Math.random()*H,
+      vx: 0, vy: 0,
+      tx: 0, ty: 0,
+      size: 1.5 + Math.random()*2,
+      hue: Math.random()<0.7 ? 45 : (Math.random()<0.5?0:130), // 金 / 红 / 绿
+      i
+    });
+  }
+}
+initParticles();
+
+/* ---------- 交互状态 ---------- */
+let mouse = {x: W/2, y: H/2, down:false};
+let mode = 'SCATTER';   // SCATTER → GATHERED → CARD
+let blessingIdx = 0;
+let cardAlpha = 0;      // 贺卡淡入
+let treeGlow = 0;       // 树顶星光
+
+addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+addEventListener('mousedown', () => {
+  mouse.down = true;
+  if(mode === 'SCATTER'){
+    mode = 'GATHERED';
+  } else if(mode === 'GATHERED'){
+    mode = 'CARD';
+    cardAlpha = 0;
+    blessingIdx = (blessingIdx+1) % BLESSINGS.length;
+  }
+});
+addEventListener('mouseup', () => {
+  mouse.down = false;
+  if(mode === 'GATHERED' || mode === 'CARD'){
+    mode = 'SCATTER';
+  }
+});
+
+/* ---------- 主循环（Processing draw() 对应） ---------- */
+function draw(){
+  // 背景：旧纸色，半透明叠加产生拖尾
+  ctx.fillStyle = 'rgba(245,239,224,0.22)';
+  ctx.fillRect(0,0,W,H);
+
+  if(mode !== 'CARD'){
+    updateParticles();
+  }
+  drawParticles();
+
+  if(mode === 'CARD'){
+    drawCard();
+  }
+  if(mode === 'GATHERED' || mode === 'CARD'){
+    drawStar();
+  }
+
+  requestAnimationFrame(draw);
+}
+
+function updateParticles(){
+  for(const p of particles){
+    if(mode === 'SCATTER'){
+      // 被鼠标轻微吸引 + noise 式飘散（用 sin 伪 noise）
+      const dx = mouse.x - p.x;
+      const dy = mouse.y - p.y;
+      const d2 = dx*dx + dy*dy;
+      const pull = d2 < 200*200 ? 0.012 : 0.002;
+      p.vx += dx*pull;
+      p.vy += dy*pull;
+      // 伪湍流
+      p.vx += Math.sin(p.y*0.01 + Date.now()*0.001)*0.15;
+      p.vy += Math.cos(p.x*0.01 + Date.now()*0.0013)*0.15;
+    } else {
+      // 聚树：向目标点弹簧
+      const t = treeTarget(p.i);
+      p.vx += (t.x - p.x) * 0.04;
+      p.vy += (t.y - p.y) * 0.04;
+    }
+    // 阻尼
+    p.vx *= 0.92; p.vy *= 0.92;
+    p.x += p.vx; p.y += p.vy;
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    ctx.beginPath();
+    if(p.hue === 45)      ctx.fillStyle = 'rgba(212,175,55,0.9)';
+    else if(p.hue === 0)  ctx.fillStyle = 'rgba(192,57,43,0.85)';
+    else                  ctx.fillStyle = 'rgba(45,90,61,0.85)';
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function drawStar(){
+  // 树顶一颗星
+  treeGlow = 0.5 + 0.5*Math.sin(Date.now()*0.005);
+  const sx = W/2, sy = H*0.2;
+  const r = 6 + treeGlow*4;
+  const g = ctx.createRadialGradient(sx,sy,0,sx,sy,r*3);
+  g.addColorStop(0,'rgba(255,230,150,0.95)');
+  g.addColorStop(1,'rgba(255,230,150,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx,sy,r*3,0,Math.PI*2); ctx.fill();
+}
+
+function drawCard(){
+  // 贺卡：淡入，居中浮现一句祝语 + 朱印
+  cardAlpha = Math.min(1, cardAlpha + 0.02);
+  ctx.save();
+  ctx.globalAlpha = cardAlpha;
+
+  // 纸卡
+  const cw = Math.min(520, W*0.7);
+  const ch = 200;
+  const cx = (W-cw)/2, cy = (H-ch)/2;
+  ctx.fillStyle = 'rgba(255,252,240,0.95)';
+  ctx.strokeStyle = 'rgba(43,43,43,0.6)';
+  ctx.lineWidth = 1;
+  ctx.fillRect(cx, cy, cw, ch);
+  ctx.strokeRect(cx, cy, cw, ch);
+
+  // 祝语（楷体）
+  ctx.fillStyle = '#2b2b2b';
+  ctx.font = '34px "Kaiti SC","KaiTi","STKaiti",serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(BLESSINGS[blessingIdx], W/2, cy + ch/2 - 10);
+
+  // 落款小字
+  ctx.font = '16px "Kaiti SC","KaiTi",serif';
+  ctx.fillStyle = 'rgba(43,43,43,0.6)';
+  ctx.fillText('—— 庚子岁暮 · 寄远', W/2, cy + ch - 30);
+
+  // 朱印
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(W/2 + cw/2 - 60, cy + ch - 55, 32, 32);
+  ctx.fillStyle = '#f5efe0';
+  ctx.font = '18px "Kaiti SC","KaiTi",serif';
+  ctx.fillText('安', W/2 + cw/2 - 44, cy + ch - 39);
+
+  ctx.restore();
+}
+
+draw();
+</script>
+</body>
+</html>
