@@ -200,20 +200,62 @@ function spawnFirework(x,y){
 }
 
 /* ---------- 圣诞老人幻影序列 ----------
- * phase 'APPEAR' : 特写淡入放大（居中）
- * phase 'FLY'    : 缩小，架雪橇+驯鹿从左飞到右
+ * phase 'MEME'   : 图1（古装红衣老人）展示 ~2.5s，盖文字为「靓仔，圣诞快乐啊」，旁加雪橇驯鹿
+ * phase 'CLAY'   : 图2 黏土风老人驾雪橇，绕圣诞树飞远
  * ---------- */
 let sled=null;
+
+/* 预加载图片 */
+const imgMeme = new Image(); imgMeme.src = 'assets/santa-meme.png';
+const imgClay = new Image(); imgClay.src = 'assets/santa-clay.png';
+
+/* BGM：铃儿响叮当（Web Audio 合成） */
+let audioCtx=null, bgmTimer=null;
+function playBGM(){
+  if(bgmTimer) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    // Jingle Bells 简谱（C 大调）
+    const notes = [
+      659,659,659, 659,659,659, 659,784,523,587,659,
+      698,698,698,698, 698,659,659,659, 659,587,587,659,587,784
+    ];
+    const dur = 0.28;
+    let i=0;
+    bgmTimer = setInterval(()=>{
+      if(!audioCtx) return;
+      const f = notes[i % notes.length];
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type='triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+dur);
+      o.connect(g).connect(audioCtx.destination);
+      o.start();
+      o.stop(audioCtx.currentTime+dur);
+      i++;
+    }, dur*1000);
+  }catch(e){ /* 不支持音频则忽略 */ }
+}
+function stopBGM(){
+  if(bgmTimer){ clearInterval(bgmTimer); bgmTimer=null; }
+}
+
 function summonSled(){
   if(sled) return;
+  playBGM();
   sled = {
-    phase:'APPEAR',
+    phase:'MEME',
     x: W/2, y: H*0.45,
-    scale: 0.1,          // 特写放大
     alpha: 0,
+    scale: 0.3,
     vx: 0,
     bob: 0,
-    t: 0
+    t: 0,
+    orbitR: 0,
+    orbitAngle: 0
   };
 }
 document.getElementById('btnSled').onclick = summonSled;
@@ -222,31 +264,34 @@ function updateSled(){
   if(!sled) return;
   sled.t++;
   sled.bob += 0.08;
-  sled.y += Math.sin(sled.bob)*0.6;
 
-  if(sled.phase==='APPEAR'){
-    // 特写：alpha 与 scale 渐入
-    sled.alpha = Math.min(1, sled.t/60);
-    sled.scale = 0.1 + Math.min(1, sled.t/60)*1.6;   // 放大到 1.7x
-    if(sled.t > 150){   // 停留 1.5 秒后转入飞行
-      sled.phase='FLY';
-      sled.x = -200;
-      sled.y = H*0.25;
-      sled.scale = 0.9;
-      sled.vx = 3.5;
-      sled.t = 0;
+  if(sled.phase==='MEME'){
+    // 淡入
+    sled.alpha = Math.min(1, sled.t/40);
+    sled.scale = 0.3 + Math.min(1, sled.t/40)*0.5;
+    // 停留 2.5s（150 帧）后转黏土
+    if(sled.t > 150){
+      sled.phase='CLAY';
+      sled.t=0;
+      sled.orbitR = Math.min(W,H)*0.35;
+      sled.orbitAngle = -Math.PI/2;
     }
-  } else { // FLY
-    sled.x += sled.vx;
+  } else { // CLAY：绕树飞远
+    sled.orbitAngle += 0.02;
+    sled.scale = Math.max(0.15, sled.scale - 0.003);  // 逐渐缩小（飞远）
+    sled.alpha = Math.max(0, sled.alpha - 0.005);
+    sled.x = W/2 + Math.cos(sled.orbitAngle)*sled.orbitR;
+    sled.y = H*0.45 + Math.sin(sled.orbitAngle)*sled.orbitR*0.4;
     // 金色光轨
-    for(let k=0;k<2;k++){
-      particles.push({
-        x: sled.x-50-Math.random()*60, y: sled.y+30+Math.random()*40,
-        vx:-0.6-Math.random()*0.4, vy:0.1,
-        size:1.0+Math.random()*1.5, tw:Math.random()*6, gold:true, i:-1, life:80
-      });
+    particles.push({
+      x: sled.x-30, y: sled.y+20,
+      vx:-0.5, vy:0.1,
+      size:1.2, tw:Math.random()*6, gold:true, i:-1, life:60
+    });
+    if(sled.alpha <= 0 || sled.t > 400){
+      sled = null;
+      stopBGM();
     }
-    if(sled.x > W+250) sled=null;
   }
 }
 
@@ -292,8 +337,8 @@ function drawGuide(){
   if(mode==='SCATTER') msg='按住屏幕 · 聚沙成树';
   else if(mode==='GATHERED') msg='树已点亮 · 再长按 或 按【空格】· 开启贺卡';
   else if(mode==='CARD') msg='轻点贺卡 或 按【空格】· 圣诞老人驾到';
-  if(sled && sled.phase==='APPEAR') msg='圣诞老人·特写';
-  else if(sled && sled.phase==='FLY') msg='圣诞老人·飞过';
+  if(sled && sled.phase==='MEME') msg='圣诞老人·靓仔祝福';
+  else if(sled && sled.phase==='CLAY') msg='圣诞老人·驾橇飞远';
   const tw=0.6+0.4*Math.sin(Date.now()*0.004);
   ctx.fillStyle=`rgba(255,240,200,${0.8*tw})`;
   ctx.fillText(msg, W/2, H-30);
@@ -405,7 +450,7 @@ function drawGroundDust(){
   ctx.globalCompositeOperation='source-over';
 }
 
-/* 圣诞老人幻影（特写 + 飞行双阶段） */
+/* 圣诞老人幻影（图1 meme → 图2 clay 绕树飞远） */
 function drawSled(){
   if(!sled) return;
   ctx.save();
@@ -413,75 +458,40 @@ function drawSled(){
   ctx.translate(sled.x, sled.y);
   ctx.scale(sled.scale, sled.scale);
 
-  if(sled.phase==='APPEAR'){
-    /* ---- 特写：只画圣诞老人上半身（大） ---- */
-    // 光晕背景
-    const g = ctx.createRadialGradient(0,0,0, 0,0, 120);
-    g.addColorStop(0,'rgba(255,220,150,0.35)');
-    g.addColorStop(1,'rgba(255,220,150,0)');
-    ctx.fillStyle=g;
-    ctx.beginPath(); ctx.arc(0,0,120,0,Math.PI*2); ctx.fill();
-
-    // 身体（红衣白边，大）
+  if(sled.phase==='MEME'){
+    /* ---- 图1：古装红衣老人（贴原图） ---- */
+    if(imgMeme.complete && imgMeme.naturalWidth>0){
+      const iw = imgMeme.naturalWidth, ih = imgMeme.naturalHeight;
+      const dw = 380, dh = dw * ih/iw;
+      ctx.drawImage(imgMeme, -dw/2, -dh/2, dw, dh);
+      // 覆盖原「Merry Christmas」文字 → 「靓仔，圣诞快乐啊」
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(-dw/2, dh*0.15, dw, dh*0.18);
+      ctx.fillStyle = '#ffe8c0';
+      ctx.font = 'bold 26px "Kaiti SC","KaiTi",serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('靓仔，圣诞快乐啊', 0, dh*0.24);
+    }
+    // 旁边加小雪橇驯鹿
+    drawReindeer(220, 60, 0.7);
+    // 小圣诞老人
     ctx.fillStyle='#c0392b';
-    ctx.beginPath(); ctx.ellipse(0, 30, 45, 50, 0, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle='#fff'; ctx.lineWidth=4;
-    ctx.beginPath(); ctx.moveTo(-40, 40); ctx.lineTo(40, 40); ctx.stroke();
-    // 白胡子（大）
-    ctx.fillStyle='#fff';
-    ctx.beginPath(); ctx.ellipse(0, 5, 28, 22, 0, 0, Math.PI); ctx.fill();
-    // 脸
+    ctx.beginPath(); ctx.ellipse(180, 60, 8, 10, 0, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle='#ffd9b3';
-    ctx.beginPath(); ctx.arc(0, -10, 22, 0, Math.PI*2); ctx.fill();
-    // 眼睛
-    ctx.fillStyle='#2b2b2b';
-    ctx.beginPath(); ctx.arc(-8, -14, 2.5, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(8, -14, 2.5, 0, Math.PI*2); ctx.fill();
-    // 鼻子
-    ctx.fillStyle='#e8a080';
-    ctx.beginPath(); ctx.arc(0, -6, 4, 0, Math.PI*2); ctx.fill();
-    // 红帽
-    ctx.fillStyle='#c0392b';
-    ctx.beginPath(); ctx.arc(0, -28, 22, Math.PI, 0); ctx.fill();
-    // 帽檐白边
-    ctx.strokeStyle='#fff'; ctx.lineWidth=5;
-    ctx.beginPath(); ctx.moveTo(-22, -28); ctx.lineTo(22, -28); ctx.stroke();
-    // 白绒球
+    ctx.beginPath(); ctx.arc(180, 54, 4, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle='#fff';
-    ctx.beginPath(); ctx.arc(20, -32, 7, 0, Math.PI*2); ctx.fill();
-    // 挥手
-    ctx.strokeStyle='#c0392b'; ctx.lineWidth=8;
-    ctx.beginPath(); ctx.moveTo(35, 20); ctx.lineTo(55, -15); ctx.stroke();
-    ctx.fillStyle='#fff';
-    ctx.beginPath(); ctx.arc(55, -18, 6, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(180, 58, 4, 3, 0, 0, Math.PI); ctx.fill();
   } else {
-    /* ---- 飞行：完整雪橇+双驯鹿 ---- */
-    // 滑板（金）
-    ctx.strokeStyle='#d4af37'; ctx.lineWidth=3;
-    ctx.beginPath(); ctx.moveTo(-30, 18); ctx.quadraticCurveTo(0,24, 30,18); ctx.stroke();
-    // 车厢（红金）
-    ctx.fillStyle='#c0392b';
-    ctx.strokeStyle='#d4af37'; ctx.lineWidth=2;
-    ctx.beginPath();
-    ctx.moveTo(-28, 0); ctx.lineTo(-28, 16); ctx.lineTo(20,16); ctx.lineTo(20,0);
-    ctx.quadraticCurveTo(0,-6,-28,0); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 礼物袋
-    ctx.fillStyle='#8b5a2b';
-    ctx.beginPath(); ctx.ellipse(-32, -6, 12, 14, -0.2, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle='#c0392b'; ctx.fillRect(-38,-18,7,6);
-    ctx.fillStyle='#8e44ad'; ctx.fillRect(-28,-20,7,7);
-    // 圣诞老人（小）
-    ctx.fillStyle='#c0392b';
-    ctx.beginPath(); ctx.ellipse(-4, 4, 9, 11, 0, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle='#fff';
-    ctx.beginPath(); ctx.ellipse(-4, -3, 5, 4, 0, 0, Math.PI); ctx.fill();
-    ctx.fillStyle='#ffd9b3';
-    ctx.beginPath(); ctx.arc(-4, -8, 4.5, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle='#c0392b';
-    ctx.beginPath(); ctx.arc(-4, -12, 4.5, Math.PI, 0); ctx.fill();
-    // 驯鹿
-    drawReindeer(32, 6, 1.0);
-    drawReindeer(54, -2, 0.85);
+    /* ---- 图2：黏土风老人驾雪橇（贴原图） ---- */
+    if(imgClay.complete && imgClay.naturalWidth>0){
+      const iw = imgClay.naturalWidth, ih = imgClay.naturalHeight;
+      const dw = 260, dh = dw * ih/iw;
+      // 圆形遮罩显得像飞远的小角色
+      ctx.beginPath();
+      ctx.ellipse(0, 0, dw/2, dh/2, 0, 0, Math.PI*2);
+      ctx.clip();
+      ctx.drawImage(imgClay, -dw/2, -dh/2, dw, dh);
+    }
   }
   ctx.restore();
 }
