@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>飞翔吧，圣诞树与圣诞老人</title>
+<style>
+  :root{
+    --ink:#e8e0c8; --gold:#d4af37; --red:#c0392b; --pine:#1a2e28;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{margin:0;padding:0;overflow:hidden;height:100%;background:#0f1e1a;color:var(--ink);font-family:"Kaiti SC","KaiTi","STKaiti",serif;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #stage{display:block;width:100vw;height:100vh;touch-action:none}
+
+  #welcome{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+  #welcomeCard{width:min(520px,92vw);background:#f5efe0;color:#2b2b2b;border:1px solid rgba(0,0,0,.3);padding:36px 32px 28px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+  #welcomeCard h1{font-size:26px;letter-spacing:4px;margin-bottom:6px;color:#2d5a3d}
+  #welcomeCard .sub{font-size:14px;color:rgba(43,43,43,.65);margin-bottom:18px}
+  #blessingInput{width:100%;min-height:80px;resize:vertical;background:#fffdf5;border:1px solid rgba(43,43,43,.35);padding:10px 12px;font-family:inherit;font-size:18px;line-height:1.6;color:#2b2b2b;outline:none}
+  .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+  label.small{font-size:13px;color:rgba(43,43,43,.65);margin-right:6px}
+  select{font-family:inherit;font-size:14px;padding:6px 8px;border:1px solid rgba(43,43,43,.4);background:#f5efe0}
+  button{font-family:inherit;font-size:15px;letter-spacing:2px;padding:9px 18px;cursor:pointer;background:#f5efe0;color:#2b2b2b;border:1px solid #2b2b2b}
+  button.primary{background:#c0392b;color:#f5efe0;border-color:#c0392b}
+  button:hover{opacity:.85}
+  .hint{font-size:12px;color:rgba(43,43,43,.55);margin-top:14px;line-height:1.8}
+
+  #hud{position:fixed;left:20px;top:18px;z-index:10;font-size:13px;line-height:1.9;background:rgba(15,30,26,.7);padding:10px 16px;border-left:3px solid var(--gold);pointer-events:none;color:var(--ink)}
+  #hud b{color:var(--gold)}
+  #toolbar{position:fixed;right:20px;bottom:20px;z-index:20;display:flex;gap:8px;flex-wrap:wrap}
+  #toolbar button{font-size:13px;padding:8px 14px}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="welcome">
+  <div id="welcomeCard">
+    <h1>飞翔吧，圣诞树与圣诞老人</h1>
+    <div class="sub">写下祝福，聚沙成树 · 靓仔驾到，驾橇飞天</div>
+    <textarea id="blessingInput" placeholder="写下你想说的话……">Merry Christmas · 愿君岁岁常安</textarea>
+    <div class="row">
+      <label class="small">贺卡风格</label>
+      <select id="styleSelect">
+        <option value="classic">古典雅致（旧纸墨色）</option>
+        <option value="european">欧式暖调（香槟金）</option>
+        <option value="minimal">简约现代（留白）</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnStart">开 始</button>
+      <button id="btnRandom">随机一句</button>
+    </div>
+    <div class="hint">
+      <b>单击 / 点按</b>：在该处放一朵烟花<br>
+      <b>按住</b>：聚沙成星光树（再按散）<br>
+      <b>树成后按住再按</b>：浮出贺卡<br>
+      <b>圣诞老人</b>：按钮召唤雪橇飞过
+    </div>
+  </div>
+</div>
+
+<div id="hud" style="display:none">
+  <b>点</b>：放烟花<br>
+  <b>按</b>：聚 / 散光树<br>
+  <b>福</b>：树成后长按或按【空格】· 贺卡
+</div>
+
+<div id="toolbar" style="display:none">
+  <button id="btnInfo">作品说明</button>
+  <button id="btnSled">圣诞老人</button>
+  <button id="btnShot">导出图片</button>
+  <button id="btnRec">录像</button>
+</div>
+
+<!-- 作品说明浮层 -->
+<div id="infoPanel" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
+  <div style="width:min(620px,92vw);max-height:86vh;overflow-y:auto;background:#f5efe0;color:#2b2b2b;padding:28px 30px;line-height:1.9;font-size:14px;border-left:4px solid #c0392b">
+    <h2 style="font-size:20px;margin-bottom:10px;color:#2d5a3d">《飞翔吧，圣诞树与圣诞老人》</h2>
+    <p><b>作品简介：</b>深墨绿夜空下，900 粒金白星光粒子聚成圣诞树；树成之后，圣诞老人先以古装「靓仔」形象全屏送祝福，再变身黏土风驾驯鹿雪橇无限循环飞过。全程 Marimba 音色《铃儿响叮当》循环。</p>
+    <p style="margin-top:10px"><b>Processing 技术渊源：</b>本 demo 虽以 HTML5 Canvas 落地，但其核心范式源自 <b>Processing</b> 语言：</p>
+    <ul style="margin-left:20px;margin-top:6px">
+      <li><b>Particle System</b>——Processing 官方示例的 `ArrayList&lt;Particle&gt;` 粒子系统，本版移植为 JS 数组 + `PVector` 等价物（`vx/vy` 二维向量）</li>
+      <li><b>spring follow</b>——目标点吸附（`treeTarget()`）对应 Processing 的弹簧力模型</li>
+      <li><b>noise() 湍流</b>——用 `sin/cos` 伪 noise 替代 Processing 的 `noise()` 函数做飘散扰动</li>
+      <li><b>colorMode(HSB)</b>——金/红/绿三色粒子对应 Processing 的 HSB 配色</li>
+      <li><b>lighter 混合</b>——`globalCompositeOperation='lighter'` 等价于 Processing 的 `blendMode(ADD)`</li>
+      <li><b>Web Audio</b>——Marimba 合成对应 Processing 的 Minim/Sound 库实时音频</li>
+    </ul>
+    <p style="margin-top:10px"><b>圣诞老人搞怪图像说明：</b></p>
+    <ul style="margin-left:20px;margin-top:6px">
+      <li><b>第一阶段「靓仔」</b>：取自网络流行 meme——古装红衣白胡子老人，原图文字「Merry Christmas」被半透明黑块覆盖，改写为「靓仔，圣诞快乐啊」，全屏展示 2.5 秒</li>
+      <li><b>第二阶段「黏土风」</b>：圆滚滚简笔画圣诞老人 + 双驯鹿 + 礼物袋，参考黏土动画质感（圆润线条、柔和投影），从顶部飞过一次后转为从左往右无限循环</li>
+    </ul>
+    <p style="margin-top:10px"><b>提示：</b>点贺卡 / 空格键可召唤圣诞老人；短按屏幕任意处放烟花；导出按钮可保存当前画面 PNG 或 WebM 录像。</p>
+    <div style="margin-top:16px;text-align:right">
+      <button id="btnCloseInfo" style="background:#c0392b;color:#f5efe0;border-color:#c0392b">关 闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+ * v4 星光粒子圣诞树
+ * 参考：深墨绿夜空 + 顶部发光五角星 + 金白闪烁粒子树
+ *       + 地面星尘 + 落雪 + 烟花 + 圣诞老人雪橇
+ * ========================================================= */
+
+const SAMPLE_BLESSINGS = [
+  "Merry Christmas · 愿君岁岁常安",
+  "寒灯一笑，便是团圆",
+  "雪落无声，福至有心",
+  "新岁将至，万事胜意",
+  "a little light for you"
+];
+const CARD_STYLES = {
+  classic:  { bg:'#fffdf5', border:'#2b2b2b', text:'#2b2b2b', sub:'rgba(43,43,43,.55)', seal:'#c0392b', sealText:'#f5efe0', ribbon:'#c0392b' },
+  european: { bg:'#fdf6e3', border:'#c9a87c', text:'#5a4632', sub:'rgba(90,70,50,.6)', seal:'#c9a87c', sealText:'#fffdf5', ribbon:'#c9a87c' },
+  minimal:  { bg:'#ffffff', border:'#dddddd', text:'#333333', sub:'rgba(0,0,0,.45)', seal:'#333333', sealText:'#ffffff', ribbon:'#dddddd' }
+};
+
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+let W, H;
+function resize(){ W = cv.width = innerWidth; H = cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+let userBlessing = SAMPLE_BLESSINGS[0];
+let cardStyle = CARD_STYLES.classic;
+
+/* ---------- 星光粒子（即树） ---------- */
+const N = 900;
+const particles = [];
+function treeTarget(i){
+  const t = i / N;                       // 0顶 → 1底
+  const y = H*0.28 + t * H*0.50;         // 树高范围
+  const maxR = H*0.02 + t * H*0.22;      // 底宽
+  const ang = i * 2.39996;
+  return { x: W/2 + Math.cos(ang)*maxR, y };
+}
+function initParticles(){
+  for(let i=0;i<N;i++){
+    particles.push({
+      x:Math.random()*W, y:Math.random()*H, vx:0, vy:0,
+      size: 0.8 + Math.random()*1.8,
+      tw: Math.random()*Math.PI*2,         // 闪烁相位
+      gold: Math.random()<0.25,            // 25% 金、75% 白
+      i
+    });
+  }
+}
+initParticles();
+
+/* ---------- 交互状态 ---------- */
+let pointer={x:W/2,y:H/2,down:false,downTime:0};
+let mode='SCATTER';   // SCATTER / GATHERED / CARD
+let cardAlpha=0, started=false;
+
+function setPointer(x,y){pointer.x=x;pointer.y=y;}
+addEventListener('mousemove',e=>setPointer(e.clientX,e.clientY));
+
+/* 统一处理按下/松开，防止 touchstart+mousedown 双重触发导致时长错乱 */
+let pressSource=null; // 'touch' | 'mouse'
+addEventListener('mousedown',e=>{ if(pressSource) return; pressSource='mouse'; setPointer(e.clientX,e.clientY); beginPress(); });
+addEventListener('mouseup',   e=>{ if(pressSource!=='mouse') return; pressSource=null; endPress(e.clientX,e.clientY); });
+addEventListener('touchstart',e=>{ if(pressSource) return; pressSource='touch'; const t=e.touches[0]; setPointer(t.clientX,t.clientY); beginPress(); e.preventDefault(); },{passive:false});
+addEventListener('touchmove',  e=>{ if(pressSource!=='touch') return; const t=e.touches[0]; setPointer(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+addEventListener('touchend',   e=>{ if(pressSource!=='touch') return; pressSource=null; const t=e.changedTouches[0]; endPress(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+/* 关键修复：touchcancel 必须重置 pointer.down，否则手机上手指滑动被浏览器拦截后
+ * pointer.down 永远卡在 true，后续所有触摸都失效 → "卡在贺卡界面" */
+addEventListener('touchcancel',e=>{ if(pressSource!=='touch') return; pressSource=null; pointer.down=false; e.preventDefault(); },{passive:false});
+
+function beginPress(){
+  if(!started)return;
+  if(pointer.down)return;  // 防止重复按下
+  pointer.down=true; pointer.downTime=Date.now();
+}
+function endPress(x,y){
+  if(!pointer.down)return;
+  pointer.down=false;
+  const dur=Date.now()-pointer.downTime;
+  if(mode==='CARD'){
+    // 贺卡状态下：短按=点贺卡召唤圣诞老人；长按=收起贺卡
+    if(dur < 250){
+      summonSled();
+    } else {
+      mode='SCATTER';
+    }
+    return;
+  }
+  if(dur < 250){
+    spawnFirework(x,y);
+  } else {
+    if(mode==='SCATTER') mode='GATHERED';
+    else if(mode==='GATHERED'){ mode='CARD'; cardAlpha=0; }
+  }
+}
+
+/* 空格快捷键：树成后按空格弹贺卡；贺卡状态按住空格召唤圣诞老人；再按收起 */
+addEventListener('keydown', e=>{
+  if(e.code==='Space' && started){
+    e.preventDefault();
+    if(mode==='GATHERED'){ mode='CARD'; cardAlpha=0; }
+    else if(mode==='CARD'){ summonSled(); }
+    else if(mode==='SCATTER' && sled===null){ /* 散态无动作 */ }
+  }
+});
+
+document.getElementById('btnStart').onclick=()=>{
+  const v=document.getElementById('blessingInput').value.trim();
+  userBlessing=v||SAMPLE_BLESSINGS[0];
+  cardStyle=CARD_STYLES[document.getElementById('styleSelect').value]||CARD_STYLES.classic;
+  document.getElementById('welcome').style.display='none';
+  document.getElementById('hud').style.display='block';
+  document.getElementById('toolbar').style.display='flex';
+  started=true;
+  playBGM();   // 用户点击后启动 BGM，之后一直循环
+};
+document.getElementById('btnRandom').onclick=()=>{
+  document.getElementById('blessingInput').value=SAMPLE_BLESSINGS[Math.floor(Math.random()*SAMPLE_BLESSINGS.length)];
+};
+
+/* ---------- 烟花 ---------- */
+const fireworks=[];
+function spawnFirework(x,y){
+  const hue=Math.random()<0.5?'#ffd700':(Math.random()<0.5?'#ff5e5e':'#7ee8fa');
+  const count=40+Math.floor(Math.random()*30);
+  for(let i=0;i<count;i++){
+    const a=(i/count)*Math.PI*2;
+    const sp=1.5+Math.random()*3;
+    fireworks.push({
+      x,y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+      life:1, color:hue
+    });
+  }
+}
+
+/* ---------- 圣诞老人幻影序列 ----------
+ * phase 'MEME'   : 图1（古装红衣老人）展示 ~2.5s，盖文字为「靓仔，圣诞快乐啊」，旁加雪橇驯鹿
+ * phase 'CLAY'   : 图2 黏土风老人驾雪橇，绕圣诞树飞远
+ * ---------- */
+let sled=null;
+
+/* 预加载图片 */
+const imgMeme = new Image(); imgMeme.src = 'assets/santa-meme.png';
+const imgClay = new Image(); imgClay.src = 'assets/santa-clay.png';
+
+/* BGM：铃儿响叮当（Marimba 音色，正确节奏，2 分钟版循环） */
+let audioCtx=null, bgmTimer=null;
+function playBGM(){
+  if(bgmTimer) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+
+    /* Jingle Bells 正确旋律（频率 Hz, 时值 beat）
+     * C4=262 D4=294 E4=330 F4=349 G4=392 A4=440 B4=494 C5=523 D5=587 E5=659 F5=698 G5=784
+     */
+    const N = {C4:262,D4:294,E4:330,F4:349,G4:392,A4:440,B4:494,C5:523,D5:587,E5:659,F5:698,G5:784};
+    // [频率, 时值] 时值单位 beat，0.5=半拍
+    const melody = [
+      // Verse 1
+      [N.E5,0.5],[N.E5,0.5],[N.E5,1.0],
+      [N.E5,0.5],[N.E5,0.5],[N.E5,1.0],
+      [N.E5,0.5],[N.G5,0.5],[N.C5,0.75],[N.D5,0.25],[N.E5,2.0],
+      [N.F5,0.5],[N.F5,0.5],[N.F5,0.5],[N.F5,0.5],
+      [N.F5,0.5],[N.E5,0.5],[N.E5,0.5],[N.E5,0.25],[N.E5,0.25],
+      [N.E5,0.5],[N.D5,0.5],[N.D5,0.5],[N.E5,0.5],[N.D5,1.0],[N.G5,1.0],
+      // Verse 2
+      [N.E5,0.5],[N.E5,0.5],[N.E5,1.0],
+      [N.E5,0.5],[N.E5,0.5],[N.E5,1.0],
+      [N.E5,0.5],[N.G5,0.5],[N.C5,0.75],[N.D5,0.25],[N.E5,2.0],
+      [N.F5,0.5],[N.F5,0.5],[N.F5,0.5],[N.F5,0.5],
+      [N.F5,0.5],[N.E5,0.5],[N.E5,0.5],[N.E5,0.25],[N.E5,0.25],
+      [N.G5,0.5],[N.G5,0.5],[N.F5,0.5],[N.D5,0.5],[N.C5,2.0]
+    ];
+    const BEAT = 0.42;  // 每拍秒数 → 一段约 25s，循环 ~5 次 ≈ 2 分钟
+
+    let idx = 0;
+    function playNote(){
+      if(!audioCtx) return;
+      const [f, beats] = melody[idx % melody.length];
+      const dur = beats * BEAT;
+      // Marimba：基频 sine + 3 次谐波衰减
+      const o1 = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
+      const g  = audioCtx.createGain();
+      const g2 = audioCtx.createGain();
+      o1.type='sine'; o1.frequency.value=f;
+      o2.type='sine'; o2.frequency.value=f*3;
+      g2.gain.value=0.25;
+      o1.connect(g); o2.connect(g2).connect(g);
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.35, audioCtx.currentTime+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+dur*1.3);
+      g.connect(audioCtx.destination);
+      o1.start(); o2.start();
+      o1.stop(audioCtx.currentTime+dur*1.3);
+      o2.stop(audioCtx.currentTime+dur*1.3);
+      idx++;
+      bgmTimer = setTimeout(playNote, dur*1000);
+    }
+    playNote();
+  }catch(e){ /* 不支持音频则忽略 */ }
+}
+function stopBGM(){
+  // BGM 保持循环，不停止
+}
+
+function summonSled(){
+  if(sled) return;
+  playBGM();
+  sled = {
+    phase:'MEME',
+    x: W/2, y: H*0.5,
+    alpha: 0,
+    scale: 0.5,
+    vx: 0,
+    bob: 0,
+    t: 0
+  };
+}
+document.getElementById('btnSled').onclick = summonSled;
+
+function updateSled(){
+  if(!sled) return;
+  sled.t++;
+  sled.bob += 0.08;
+
+  if(sled.phase==='MEME'){
+    // 全屏淡入（占满屏幕宽度 70%）
+    sled.alpha = Math.min(1, sled.t/40);
+    sled.scale = 0.5 + Math.min(1, sled.t/40)*0.8;
+    // 停留 2.5s（150 帧）后转 CLAY
+    if(sled.t > 150){
+      sled.phase='CLAY_TOP';
+      sled.t=0;
+      sled.x = W/2;
+      sled.y = H*0.15;   // 从顶部飞过
+      sled.scale = 0.7;
+      sled.alpha = 1;
+    }
+  } else if(sled.phase==='CLAY_TOP'){
+    // 从顶部飞过一次（横向移动）
+    sled.x += 4;
+    sled.y += Math.sin(sled.bob)*0.5;
+    // 金色光轨
+    particles.push({
+      x: sled.x-40, y: sled.y+20,
+      vx:-0.5, vy:0.1, size:1.2, tw:Math.random()*6, gold:true, i:-1, life:60
+    });
+    // 飞过右边界 → 转为从左往右无限循环
+    if(sled.x > W+150){
+      sled.phase='CLAY_LOOP';
+      sled.t=0;
+      sled.x = -150;
+      sled.y = H*0.25;
+    }
+  } else { // CLAY_LOOP：从左往右无限循环
+    sled.x += 3;
+    sled.y = H*0.25 + Math.sin(sled.bob)*8;
+    // 金色光轨
+    particles.push({
+      x: sled.x-40, y: sled.y+20,
+      vx:-0.5, vy:0.1, size:1.2, tw:Math.random()*6, gold:true, i:-1, life:60
+    });
+    // 飞出右边界 → 从左边重新进入（无限循环）
+    if(sled.x > W+150){
+      sled.x = -150;
+    }
+  }
+}
+
+/* ---------- 落雪（背景星点） ---------- */
+const stars=[];
+for(let i=0;i<140;i++){
+  stars.push({x:Math.random()*W, y:Math.random()*H, r:0.5+Math.random()*1.5, sp:0.2+Math.random()*0.6, tw:Math.random()*6});
+}
+
+/* ---------- 主循环 ---------- */
+function draw(){
+  // 夜空渐变背景（半透明叠加产生拖尾）
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'rgba(15,30,26,0.35)');
+  g.addColorStop(1,'rgba(20,40,34,0.35)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  drawBackgroundStars();
+  updateParticles();
+  drawGlowParticles();
+  drawFireworks();
+
+  if(mode==='GATHERED'||mode==='CARD'){
+    drawTopStar();
+    drawGroundDust();
+  }
+  // 贺卡：圣诞老人 MEME 阶段不显示（全屏祝福）
+  if(mode==='CARD' && !(sled && sled.phase==='MEME')) drawCard();
+
+  // 圣诞老人始终在最顶层（不被贺卡盖住）
+  updateSled(); drawSled();
+
+  // 动态引导
+  drawGuide();
+
+  requestAnimationFrame(draw);
+}
+
+/* 状态引导浮字（底部居中） */
+function drawGuide(){
+  if(!started) return;
+  ctx.save();
+  ctx.font='16px "Kaiti SC","KaiTi",serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  let msg='';
+  if(mode==='SCATTER') msg='按住屏幕 · 聚沙成树';
+  else if(mode==='GATHERED') msg='树已点亮 · 再长按 或 按【空格】· 开启贺卡';
+  else if(mode==='CARD') msg='轻点贺卡 或 按【空格】· 圣诞老人驾到';
+  if(sled && sled.phase==='MEME') msg='靓仔，圣诞快乐啊';
+  else if(sled && (sled.phase==='CLAY_TOP'||sled.phase==='CLAY_LOOP')) msg='圣诞老人驾橇飞过';
+  const tw=0.6+0.4*Math.sin(Date.now()*0.004);
+  ctx.fillStyle=`rgba(255,240,200,${0.8*tw})`;
+  ctx.fillText(msg, W/2, H-30);
+  ctx.restore();
+}
+
+/* 背景星点（落雪+远星） */
+function drawBackgroundStars(){
+  for(const s of stars){
+    const tw=0.4+0.6*Math.abs(Math.sin(Date.now()*0.001+s.tw));
+    ctx.fillStyle=`rgba(255,255,240,${0.6*tw})`;
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+    s.y += s.sp;
+    if(s.y>H){s.y=-5;s.x=Math.random()*W;}
+  }
+}
+
+/* 星光粒子（带辉光） */
+function updateParticles(){
+  for(const p of particles){
+    if(p.life!==undefined){ p.life--; p.vy+=0.05; }
+    if(mode==='SCATTER' && p.life===undefined){
+      const dx=pointer.x-p.x, dy=pointer.y-p.y, d2=dx*dx+dy*dy;
+      const pull=d2<200*200?0.01:0.0015;
+      p.vx+=dx*pull; p.vy+=dy*pull;
+      p.vx+=Math.sin(p.y*0.01+Date.now()*0.001)*0.12;
+      p.vy+=Math.cos(p.x*0.01+Date.now()*0.0013)*0.12;
+    } else if(p.life===undefined){
+      const t=treeTarget(p.i);
+      p.vx+=(t.x-p.x)*0.04; p.vy+=(t.y-p.y)*0.04;
+    }
+    p.vx*=0.92; p.vy*=0.92;
+    p.x+=p.vx; p.y+=p.vy;
+  }
+  // 清理雪橇尾迹粒子
+  for(let i=particles.length-1;i>=0;i--){
+    if(particles[i].life!==undefined && particles[i].life<=0) particles.splice(i,1);
+  }
+}
+function drawGlowParticles(){
+  ctx.globalCompositeOperation='lighter';   // 叠加发光
+  for(const p of particles){
+    const tw=0.5+0.5*Math.sin(Date.now()*0.004+p.tw);
+    const col=p.gold?`rgba(212,175,55,`:`rgba(255,250,230,`;
+    // 光晕
+    const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.size*3);
+    g.addColorStop(0, col+(0.8*tw)+')');
+    g.addColorStop(1, col+'0)');
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*3,0,Math.PI*2); ctx.fill();
+    // 核
+    ctx.fillStyle=col+(0.9*tw)+')';
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*0.8,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
+}
+
+/* 烟花 */
+function drawFireworks(){
+  ctx.globalCompositeOperation='lighter';
+  for(let i=fireworks.length-1;i>=0;i--){
+    const f=fireworks[i];
+    f.x+=f.vx; f.y+=f.vy; f.vy+=0.04; f.vx*=0.98; f.vy*=0.98;
+    f.life-=0.015;
+    if(f.life<=0){fireworks.splice(i,1);continue;}
+    ctx.fillStyle=f.color;
+    ctx.globalAlpha=Math.max(0,f.life);
+    ctx.beginPath(); ctx.arc(f.x,f.y,2,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation='source-over';
+}
+
+/* 顶部发光五角星 */
+function drawTopStar(){
+  const sx=W/2, sy=H*0.20;
+  const R=28, r=12;
+  const pulse=0.7+0.3*Math.sin(Date.now()*0.003);
+  // 大光晕
+  const g=ctx.createRadialGradient(sx,sy,0,sx,sy,120*pulse);
+  g.addColorStop(0,`rgba(255,240,180,${0.9*pulse})`);
+  g.addColorStop(0.4,`rgba(255,220,130,${0.4*pulse})`);
+  g.addColorStop(1,'rgba(255,220,130,0)');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.arc(sx,sy,120*pulse,0,Math.PI*2); ctx.fill();
+  // 五角星本体
+  ctx.fillStyle=`rgba(255,250,230,${0.95})`;
+  ctx.beginPath();
+  for(let i=0;i<5;i++){
+    const a=-Math.PI/2 + i*2*Math.PI/5;
+    const a2=a+Math.PI/5;
+    ctx.lineTo(sx+Math.cos(a)*R, sy+Math.sin(a)*R);
+    ctx.lineTo(sx+Math.cos(a2)*r, sy+Math.sin(a2)*r);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
+/* 地面星尘（树底散落光点） */
+function drawGroundDust(){
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<40;i++){
+    const t=i/40;
+    const x=W/2 + (Math.random()-0.5)*H*0.4;
+    const y=H*0.78 + Math.random()*10;
+    const tw=0.3+0.7*Math.abs(Math.sin(Date.now()*0.003+i));
+    ctx.fillStyle=`rgba(255,230,150,${0.5*tw})`;
+    ctx.beginPath(); ctx.arc(x,y,1+Math.random()*2,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
+}
+
+/* 圣诞老人幻影（图1 meme → 图2 clay 绕树飞远） */
+function drawSled(){
+  if(!sled) return;
+  ctx.save();
+  ctx.globalAlpha = sled.alpha;
+  ctx.translate(sled.x, sled.y);
+  ctx.scale(sled.scale, sled.scale);
+
+  if(sled.phase==='MEME'){
+    /* ---- 图1：古装红衣老人（全屏大图展示） ---- */
+    if(imgMeme.complete && imgMeme.naturalWidth>0){
+      const iw = imgMeme.naturalWidth, ih = imgMeme.naturalHeight;
+      // 按屏幕高度等比放大，占满 80% 高度
+      const dh = H*0.8;
+      const dw = dh * iw/ih;
+      ctx.drawImage(imgMeme, -dw/2, -dh/2, dw, dh);
+      // 覆盖原「Merry Christmas」文字 → 「靓仔，圣诞快乐啊」
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(-dw/2, dh*0.15, dw, dh*0.16);
+      ctx.fillStyle = '#ffe8c0';
+      ctx.font = 'bold 36px "Kaiti SC","KaiTi",serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('靓仔，圣诞快乐啊', 0, dh*0.23);
+    }
+  } else {
+    /* ---- CLAY：黏土风简笔画圣诞老人驾雪橇（完整角色，非截图片） ---- */
+    drawClaySantaSled();
+  }
+  ctx.restore();
+}
+
+/* 黏土风圣诞老人驾雪橇（圆润、阴影柔和） */
+function drawClaySantaSled(){
+  // 阴影底（柔和椭圆）
+  ctx.fillStyle='rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, 30, 60, 8, 0, 0, Math.PI*2); ctx.fill();
+
+  // 雪橇滑板（红金圆润）
+  ctx.strokeStyle='#c0392b'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-40, 22); ctx.quadraticCurveTo(0, 30, 40, 22); ctx.stroke();
+  ctx.strokeStyle='#d4af37'; ctx.lineWidth=2.5;
+  ctx.beginPath(); ctx.moveTo(-38, 26); ctx.quadraticCurveTo(0, 33, 38, 26); ctx.stroke();
+
+  // 车厢（红身，圆角）
+  ctx.fillStyle='#c0392b';
+  ctx.strokeStyle='#a02828'; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.roundRect(-35, 0, 50, 22, 6);
+  ctx.fill(); ctx.stroke();
+
+  // 礼物袋（棕，圆润）
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.ellipse(-38, -6, 14, 16, -0.2, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.arc(-42, -14, 5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#8e44ad'; ctx.beginPath(); ctx.arc(-34, -16, 4.5, 0, Math.PI*2); ctx.fill();
+
+  // 圣诞老人（黏土圆滚滚）
+  // 身体
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.ellipse(-8, 8, 12, 13, 0, 0, Math.PI*2); ctx.fill();
+  // 白边腰带
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-18, 14); ctx.lineTo(2, 14); ctx.stroke();
+  // 白胡子
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(-8, 0, 8, 6, 0, 0, Math.PI); ctx.fill();
+  // 脸
+  ctx.fillStyle='#ffd9b3';
+  ctx.beginPath(); ctx.arc(-8, -6, 7, 0, Math.PI*2); ctx.fill();
+  // 眼睛
+  ctx.fillStyle='#2b2b2b';
+  ctx.beginPath(); ctx.arc(-11, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-5, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  // 红帽
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.arc(-8, -12, 7, Math.PI, 0); ctx.fill();
+  // 帽檐白绒
+  ctx.strokeStyle='#fff'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-15, -12); ctx.lineTo(-1, -12); ctx.stroke();
+  // 白绒球
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.arc(-1, -14, 3, 0, Math.PI*2); ctx.fill();
+
+  // 驯鹿（圆滚滚黏土风）
+  drawClayReindeer(45, 10, 1.0);
+  drawClayReindeer(68, 0, 0.85);
+}
+
+function drawClayReindeer(x, y, s){
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  // 阴影
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  ctx.beginPath(); ctx.ellipse(0, 18, 16, 3, 0, 0, Math.PI*2); ctx.fill();
+  // 身体
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI*2); ctx.fill();
+  // 腿（短粗圆）
+  ctx.strokeStyle='#a0724a'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-10, 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(8, 16); ctx.stroke();
+  // 头
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.arc(16, -6, 7, 0, Math.PI*2); ctx.fill();
+  // 鼻
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.arc(22, -5, 2.5, 0, Math.PI*2); ctx.fill();
+  // 眼
+  ctx.fillStyle='#2b2b2b';
+  ctx.beginPath(); ctx.arc(17, -8, 1.2, 0, Math.PI*2); ctx.fill();
+  // 鹿角（圆润分叉）
+  ctx.strokeStyle='#6b4423'; ctx.lineWidth=2.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(13, -12); ctx.lineTo(11, -20); ctx.lineTo(14, -18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(16, -12); ctx.lineTo(20, -19); ctx.lineTo(17, -16); ctx.stroke();
+  // 金铃铛
+  ctx.fillStyle='#d4af37';
+  ctx.beginPath(); ctx.arc(6, 4, 3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawReindeer(x, y, s){
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  // 身体
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 8, 0, 0, Math.PI*2); ctx.fill();
+  // 腿（奔跑姿态）
+  ctx.strokeStyle='#a0724a'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-12, 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(2, 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(10, 14); ctx.stroke();
+  // 头
+  ctx.fillStyle='#a0724a';
+  ctx.beginPath(); ctx.arc(16, -6, 6, 0, Math.PI*2); ctx.fill();
+  // 鼻
+  ctx.fillStyle='#c0392b';
+  ctx.beginPath(); ctx.arc(21, -5, 2, 0, Math.PI*2); ctx.fill();
+  // 鹿角
+  ctx.strokeStyle='#6b4423'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(14, -12); ctx.lineTo(12, -20); ctx.lineTo(16, -18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(16, -12); ctx.lineTo(20, -19); ctx.lineTo(17, -16); ctx.stroke();
+  // 金铃铛
+  ctx.fillStyle='#d4af37';
+  ctx.beginPath(); ctx.arc(8, 4, 2.5, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- 贺卡 ---------- */
+function drawCard(){
+  cardAlpha=Math.min(1, cardAlpha+0.025);
+  const st=cardStyle;
+  ctx.save();
+  ctx.globalAlpha=cardAlpha;
+
+  const cw=Math.min(580,W*0.82), ch=260;
+  const cx=(W-cw)/2, cy=(H-ch)/2;
+  ctx.fillStyle=st.bg;
+  ctx.strokeStyle=st.border; ctx.lineWidth=1.5;
+  ctx.fillRect(cx,cy,cw,ch); ctx.strokeRect(cx,cy,cw,ch);
+
+  // 顶部缎带
+  ctx.fillStyle=st.ribbon; ctx.fillRect(cx,cy,cw,10);
+  // 标题
+  ctx.fillStyle=st.text;
+  ctx.font='italic 28px Georgia, serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('Merry Christmas', W/2, cy+40);
+  // 祝福正文
+  ctx.font='26px "Kaiti SC","KaiTi",serif';
+  const lineH=42, maxChars=Math.floor((cw-80)/22);
+  let lines=[];
+  for(let i=0;i<userBlessing.length;i+=maxChars) lines.push(userBlessing.slice(i,i+maxChars));
+  lines=lines.slice(0,3);
+  const startY=cy+110;
+  lines.forEach((ln,i)=>ctx.fillText(ln,W/2,startY+i*lineH));
+  // 落款
+  ctx.font='14px Georgia, serif';
+  ctx.fillStyle=st.sub;
+  ctx.fillText('a little light for you', W/2, cy+ch-26);
+  // 印章
+  ctx.fillStyle=st.seal;
+  ctx.fillRect(cx+cw-60, cy+24, 28, 28);
+  ctx.fillStyle=st.sealText;
+  ctx.font='16px "Kaiti SC",serif';
+  ctx.fillText('安', cx+cw-46, cy+38);
+
+  ctx.restore();
+}
+
+/* ---------- 导出 ---------- */
+document.getElementById('btnShot').onclick=()=>{
+  const a=document.createElement('a');
+  a.download='starlight-christmas.png';
+  a.href=cv.toDataURL('image/png'); a.click();
+};
+let mediaRec=null, recChunks=[];
+document.getElementById('btnRec').onclick=(e)=>{
+  if(mediaRec&&mediaRec.state==='recording'){mediaRec.stop();e.target.textContent='录像';return;}
+  const stream=cv.captureStream(30);
+  mediaRec=new MediaRecorder(stream,{mimeType:'video/webm'});
+  recChunks=[];
+  mediaRec.ondataavailable=ev=>{if(ev.data.size)recChunks.push(ev.data);};
+  mediaRec.onstop=()=>{
+    const blob=new Blob(recChunks,{type:'video/webm'});
+    const a=document.createElement('a');
+    a.download='starlight.webm';
+    a.href=URL.createObjectURL(blob); a.click();
+  };
+  mediaRec.start(); e.target.textContent='停止';
+};
+
+/* 作品说明浮层 */
+const infoPanel=document.getElementById('infoPanel');
+document.getElementById('btnInfo').onclick=()=>{
+  infoPanel.style.display='flex';
+};
+document.getElementById('btnCloseInfo').onclick=()=>{
+  infoPanel.style.display='none';
+};
+
+draw();
+</script>
+</body>
+</html>
